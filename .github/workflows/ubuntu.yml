@@ -12,8 +12,6 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      - uses: actions/checkout@v4
-
       - name: Connect to Tailscale
         uses: tailscale/github-action@v4
         with:
@@ -22,8 +20,13 @@ jobs:
       - name: Install LXD/LXC and VNC stack
         run: |
           sudo apt-get update
-          sudo apt-get install -y lxc xfce4 xfce4-goodies tigervnc-standalone-server novnc websockify
-          # Check whether LXD/LXC initializes cleanly on this runner image
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            lxc \
+            xfce4 \
+            xfce4-goodies \
+            tigervnc-standalone-server \
+            novnc \
+            websockify
           which lxc-ls lxd || true
 
       - name: Start VNC + noVNC and hold session
@@ -35,6 +38,11 @@ jobs:
           vncserver :1 -geometry 1280x720 -depth 24 -localhost no
           websockify --web=/usr/share/novnc/ 6080 localhost:5901 &
 
-          echo "Tailscale IP: $(tailscale ip -4)"
-          echo "VNC: $(tailscale ip -4):5901 | noVNC: http://$(tailscale ip -4):6080/vnc.html"
-          sleep 3600
+          TS_IP="$(tailscale ip -4 | head -n1)"
+          echo "Tailscale IP: ${TS_IP}"
+          echo "VNC: ${TS_IP}:5901"
+          echo "noVNC: http://${TS_IP}:6080/vnc.html"
+
+          while true; do
+            sleep 300
+          done
