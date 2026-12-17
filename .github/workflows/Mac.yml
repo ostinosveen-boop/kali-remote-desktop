@@ -1,0 +1,59 @@
+
+name: Remote Mac Desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac-desktop:
+    runs-on: macos-15
+    timeout-minutes: 350
+
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Configure Mac Screen Sharing
+        env:
+          MAC_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+        run: |
+          set -e
+
+          # Enable macOS remote management
+          sudo launchctl enable \
+            system/com.apple.screensharing
+
+          sudo launchctl kickstart -k \
+            system/com.apple.screensharing
+
+          # Allow the current user to use Screen Sharing
+          USER_NAME="$(whoami)"
+
+          sudo dseditgroup -o edit \
+            -a "$USER_NAME" \
+            -t user com.apple.access_screensharing
+
+          echo "Mac desktop configured."
+
+      - name: Show connection information
+        run: |
+          echo "MAC USER:"
+          whoami
+
+          echo "TAILSCALE IP:"
+          tailscale ip -4
+
+          echo "SCREEN SHARING PORT: 5900"
+
+          echo "Keep this job running."
+
+      - name: Keep desktop alive
+        run: |
+          while true; do
+            sleep 300
+          done
