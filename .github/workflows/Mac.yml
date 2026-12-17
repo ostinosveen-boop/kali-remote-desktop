@@ -16,44 +16,40 @@ jobs:
       - name: Connect to Tailscale
         uses: tailscale/github-action@v4
         with:
-          authkey: ${{ secrets.TS_AUTHKEY }}
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
-      - name: Configure Mac Screen Sharing
-        env:
-          MAC_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+      - name: Verify Mac environment
         run: |
-          set -e
+          echo "MACOS VERSION"
+          sw_vers
 
-          # Enable macOS remote management
-          sudo launchctl enable \
-            system/com.apple.screensharing
+          echo "PROCESSOR"
+          uname -m
 
-          sudo launchctl kickstart -k \
-            system/com.apple.screensharing
-
-          # Allow the current user to use Screen Sharing
-          USER_NAME="$(whoami)"
-
-          sudo dseditgroup -o edit \
-            -a "$USER_NAME" \
-            -t user com.apple.access_screensharing
-
-          echo "Mac desktop configured."
-
-      - name: Show connection information
-        run: |
-          echo "MAC USER:"
+          echo "MAC USER"
           whoami
 
-          echo "TAILSCALE IP:"
+      - name: Verify Tailscale
+        run: |
+          echo "TAILSCALE STATUS"
+          tailscale status
+
+          echo "TAILSCALE IP"
           tailscale ip -4
 
-          echo "SCREEN SHARING PORT: 5900"
-
-          echo "Keep this job running."
-
-      - name: Keep desktop alive
+      - name: Check Screen Sharing
         run: |
+          echo "Checking VNC port..."
+
+          if nc -z 127.0.0.1 5900; then
+            echo "Screen Sharing port is listening."
+          else
+            echo "Screen Sharing port is not listening."
+          fi
+
+      - name: Keep runner alive
+        run: |
+          echo "Mac runner is running."
           while true; do
             sleep 300
           done
