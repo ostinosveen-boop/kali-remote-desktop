@@ -1,4 +1,3 @@
-
 name: Remote Mac Desktop
 
 on:
@@ -10,7 +9,7 @@ permissions:
 jobs:
   mac-desktop:
     runs-on: macos-15
-    timeout-minutes: 350
+    timeout-minutes: 120
 
     steps:
       - name: Connect to Tailscale
@@ -18,34 +17,23 @@ jobs:
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
-      - name: Verify Mac environment
+      - name: Verify Mac environment and Tailscale
         run: |
-          echo "MACOS VERSION"
           sw_vers
-
-          echo "PROCESSOR"
           uname -m
-
-          echo "MAC USER"
           whoami
-
-      - name: Verify Tailscale
-        run: |
-          echo "TAILSCALE STATUS"
           tailscale status
-
-          echo "TAILSCALE IP"
           tailscale ip -4
 
-      - name: Check Screen Sharing
+      - name: Enable Screen Sharing / VNC
         run: |
-          echo "Checking VNC port..."
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -allowAccessFor -allUsers -privs -all
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -configure -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}"
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -restart -agent -console
 
-          if nc -z 127.0.0.1 5900; then
-            echo "Screen Sharing port is listening."
-          else
-            echo "Screen Sharing port is not listening."
-          fi
+      - name: Check VNC port
+        run: |
+          nc -zv 127.0.0.1 5900
 
       - name: Keep runner alive
         run: |
