@@ -1,0 +1,97 @@
+
+name: Kali Linux Remote Desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kali-desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Connect GitHub to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Start Kali Linux container
+        run: |
+          docker pull kalilinux/kali-rolling
+
+          docker run -d \
+            --name kali-rdp \
+            -p 127.0.0.1:3390:3390 \
+            -e RDP_PASSWORD \
+            kalilinux/kali-rolling \
+            sleep infinity
+        env:
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+
+      - name: Install Kali desktop and RDP
+        run: |
+          docker exec -i kali-rdp bash -s <<'KALI_SETUP'
+          set -e
+
+          export DEBIAN_FRONTEND=noninteractive
+
+          apt-get update
+
+          apt-get install -y \
+            kali-desktop-xfce \
+            xorg \
+            xrdp \
+            xorgxrdp \
+            dbus-x11 \
+            iproute2
+
+          useradd -m -s /bin/bash kali
+
+          echo "kali:${RDP_PASSWORD}" | chpasswd
+
+          echo "startxfce4" > /home/kali/.xsession
+
+          chown kali:kali /home/kali/.xsession
+
+          adduser xrdp ssl-cert || true
+
+          sed -i 's/^port=3389/port=3390/' /etc/xrdp/xrdp.ini
+
+          service dbus start
+          service xrdp start
+
+          sleep 5
+
+          ss -lntp | grep ':3390'
+
+          echo "Kali desktop is ready!"
+          KALI_SETUP
+
+      - name: Enable private Tailscale RDP access
+        run: |
+          sudo tailscale serve --bg \
+            --tcp=3390 \
+            tcp://127.0.0.1:3390
+
+          echo "================================"
+          echo "KALI LINUX REMOTE DESKTOP"
+          echo "================================"
+
+          echo "TAILSCALE IP:"
+          tailscale ip -4
+
+          echo "RDP PORT: 3390"
+          echo "USERNAME: kali"
+          echo "PASSWORD: Your GitHub RDP_PASSWORD secret"
+          echo "================================"
+
+      - name: Keep Kali desktop running
+        run: |
+          echo "Kali Linux is running."
+          echo "Connect using Microsoft Remote Desktop."
+          while true; do
+            sleep 300
+          done
