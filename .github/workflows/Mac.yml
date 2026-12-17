@@ -9,7 +9,7 @@ permissions:
 jobs:
   mac-desktop:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 350
 
     steps:
       - name: Connect to Tailscale
@@ -17,27 +17,43 @@ jobs:
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
-      - name: Verify Mac environment and Tailscale
+      - name: Create VNC User & Enable Screen Sharing
+        env:
+          VNC_PASS: ${{ secrets.VNC_PASSWORD }}
         run: |
-          sw_vers
-          uname -m
-          whoami
-          tailscale status
+          # 1. Disable sleep so the display doesn't park
+          sudo pmset -a sleep 0 displaysleep 0 disksleep 0
+
+          # 2. Create a fresh admin user (bypasses unknown 'runner' password)
+          sudo dscl . -create /Users/vncuser
+          sudo dscl . -create /Users/vncuser UserShell /bin/bash
+          sudo dscl . -create /Users/vncuser RealName "VNC User"
+          sudo dscl . -create /Users/vncuser UniqueID 505
+          sudo dscl . -create /Users/vncuser PrimaryGroupID 20
+          sudo dscl . -create /Users/vncuser NFSHomeDirectory /Users/vncuser
+          sudo createhomedir -c -u vncuser > /dev/null 2>&1 || true
+          sudo dscl . -passwd /Users/vncuser "$VNC_PASS"
+          sudo dscl . -append /Groups/admin GroupMembership vncuser
+
+          # 3. Enable Screen Sharing / ARD & set VNC password
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
+            -activate -configure -access -on \
+            -allowAccessFor -allUsers -privs -all \
+            -clientopts -setvnclegacy -vnclegacy yes \
+            -setvncpw -vncpw "$VNC_PASS" \
+            -restart -agent -console
+
+      - name: Verify Tailscale & Port 5900
+        run: |
+          echo "=== TAILSCALE IP ==="
           tailscale ip -4
-
-      - name: Enable Screen Sharing / VNC
-        run: |
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -allowAccessFor -allUsers -privs -all
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -configure -clientopts -setvnclegacy -vnclegacy yes -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}"
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -restart -agent -console
-
-      - name: Check VNC port
-        run: |
+          echo "=== VNC PORT CHECK ==="
           nc -zv 127.0.0.1 5900
 
       - name: Keep runner alive
         run: |
-          echo "Mac runner is running."
+          echo "Connect VNC to $(tailscale ip -4):5900"
+          echo "Username: vncuser | Password: (your VNC_PASSWORD secret)"
           while true; do
             sleep 300
           done
